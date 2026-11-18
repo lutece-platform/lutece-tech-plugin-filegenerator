@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.filegenerator.web.admin;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.util.Locale;
 
 import fr.paris.lutece.portal.service.daemon.AppDaemonService;
@@ -43,7 +45,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import fr.paris.lutece.plugins.filegenerator.business.TemporaryFile;
+import fr.paris.lutece.plugins.filegenerator.business.TemporaryFileHome;
 import fr.paris.lutece.portal.business.user.AdminUser;
+import fr.paris.lutece.portal.service.admin.AccessDeniedException;
+import fr.paris.lutece.portal.service.admin.AdminUserService;
+import fr.paris.lutece.portal.service.message.AdminMessage;
+import fr.paris.lutece.portal.service.message.AdminMessageService;
+import fr.paris.lutece.portal.service.security.ISecurityTokenService;
+import fr.paris.lutece.portal.service.security.SecurityTokenService;
 import fr.paris.lutece.test.AdminUserUtils;
 import fr.paris.lutece.test.LuteceTestCase;
 import fr.paris.lutece.test.mocks.MockHttpServletRequest;
@@ -60,6 +70,8 @@ public class TemporaryFilesJspBeanTest extends LuteceTestCase
 
     @Inject
     private TemporaryFilesJspBean _bean;
+    @Inject
+    private ISecurityTokenService _securityTokenService;
 
     private MockHttpServletRequest _request;
     private String _savedOnStartup;
@@ -157,4 +169,52 @@ public class TemporaryFilesJspBeanTest extends LuteceTestCase
                 "The page should NOT display the days-before-delete message when the daemon is not activated" );
     }
 
+    private static final String JSP_DO_DELETE_FILE = "jsp/admin/plugins/filegenerator/DoDeleteTemporaryFile.jsp";
+
+    /**
+     * The deletion of a file needs the token given by the confirmation
+     */
+    @Test
+    public void testDoDeleteFileWithoutToken( ) throws Exception
+    {
+        AdminUser user = AdminUserService.getAdminUser( _request );
+        TemporaryFile file = new TemporaryFile( );
+        file.setUser( user );
+        file.setTitle( "file-to-keep.txt" );
+        file.setDescription( "file-to-keep" );
+        file.setIdPhysicalFile( "1" );
+        TemporaryFileHome.create( file );
+
+        try
+        {
+            _request.setParameter( TemporaryFilesJspBean.PARAMETER_FILE_ID, Integer.toString( file.getIdFile( ) ) );
+
+            assertThrows( AccessDeniedException.class, ( ) -> _bean.doDeleteFile( _request ) );
+            assertNotNull( TemporaryFileHome.findByPrimaryKey( file.getIdFile( ) ) );
+        }
+        finally
+        {
+            TemporaryFileHome.remove( file.getIdFile( ) );
+        }
+    }
+
+    /**
+     * An unknown or invalid file id gives a message, not an error page
+     */
+    @Test
+    public void testDoDeleteUnknownFile( ) throws Exception
+    {
+        for ( String strId : new String [ ] { "999999", "abc" } )
+        {
+            MockHttpServletRequest request = new MockHttpServletRequest( );
+            AdminUserUtils.registerAdminUserWithRight( request, new AdminUser( ), TemporaryFilesJspBean.VIEW_TEMP_FILES );
+            request.setParameter( TemporaryFilesJspBean.PARAMETER_FILE_ID, strId );
+            request.setParameter( SecurityTokenService.PARAMETER_TOKEN, _securityTokenService.getToken( request, JSP_DO_DELETE_FILE ) );
+
+            String strUrl = _bean.doDeleteFile( request );
+
+            assertTrue( strUrl.endsWith( AdminMessageService.getMessageRelativeUrl( ) ), strUrl );
+            assertEquals( AdminMessage.TYPE_STOP, AdminMessageService.getMessage( request ).getType( ) );
+        }
+    }
 }

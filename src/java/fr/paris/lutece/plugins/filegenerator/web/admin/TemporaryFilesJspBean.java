@@ -53,12 +53,16 @@ import fr.paris.lutece.portal.service.admin.AccessDeniedException;
 import fr.paris.lutece.portal.service.file.FileService;
 import fr.paris.lutece.portal.service.file.IFileStoreServiceProvider;
 import fr.paris.lutece.portal.service.i18n.I18nService;
+import fr.paris.lutece.portal.service.message.AdminMessage;
+import fr.paris.lutece.portal.service.message.AdminMessageService;
+import fr.paris.lutece.portal.service.security.SecurityTokenService;
 import fr.paris.lutece.portal.service.template.AppTemplateService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.util.mvc.admin.MVCAdminJspBean;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.View;
 import fr.paris.lutece.util.html.HtmlTemplate;
+import fr.paris.lutece.util.url.UrlItem;
 
 /**
  * This class provides the user interface to list temporary files
@@ -78,6 +82,10 @@ public class TemporaryFilesJspBean extends MVCAdminJspBean
 
     // View
     private static final String VIEW_MY_FILES = "view_myFiles";
+    private static final String VIEW_CONFIRM_DELETE_FILE = "confirmDeleteFile";
+
+    // Jsp
+    private static final String JSP_DO_DELETE_FILE = "jsp/admin/plugins/filegenerator/DoDeleteTemporaryFile.jsp";
 
     // Templates
     private static final String TEMPLATE_TEMPORARY_FILES = "admin/plugins/filegenerator/manage_temporary_files.html";
@@ -91,6 +99,8 @@ public class TemporaryFilesJspBean extends MVCAdminJspBean
 
     // Messages
     private static final String MESSAGE_FILE_ACCESS_DENIED = "Access Denied to this file";
+    private static final String MESSAGE_CONFIRM_DELETE_FILE = "filegenerator.message.confirmDeleteFile";
+    private static final String MESSAGE_FILE_NOT_FOUND = "filegenerator.message.fileNotFound";
     public static final String TEMPORARYFILES_DAEMON_KEY = "temporaryfilesDaemon";
 
     @Inject
@@ -135,18 +145,89 @@ public class TemporaryFilesJspBean extends MVCAdminJspBean
         return getAdminPage( template.getHtml( ) );
     }
 
+    /**
+     * Gets the confirmation of the deletion of a file
+     * 
+     * @param request
+     *            the request
+     * @return the confirmation message, or a message if the file does not exist
+     * @throws AccessDeniedException
+     *             if the file belongs to another user
+     */
+    @View( VIEW_CONFIRM_DELETE_FILE )
+    public String getConfirmDeleteFile( HttpServletRequest request ) throws AccessDeniedException
+    {
+        TemporaryFile file = findFileOfUser( request );
+
+        if ( file == null )
+        {
+            return redirect( request, AdminMessageService.getMessageUrl( request, MESSAGE_FILE_NOT_FOUND, AdminMessage.TYPE_STOP ) );
+        }
+
+        UrlItem url = new UrlItem( JSP_DO_DELETE_FILE );
+        url.addParameter( PARAMETER_FILE_ID, file.getIdFile( ) );
+        url.addParameter( SecurityTokenService.PARAMETER_TOKEN, getSecurityTokenService( ).getToken( request, JSP_DO_DELETE_FILE ) );
+
+        return redirect( request, AdminMessageService.getMessageUrl( request, MESSAGE_CONFIRM_DELETE_FILE, new Object [ ] {
+                file.getTitle( )
+        }, url.getUrl( ), AdminMessage.TYPE_CONFIRMATION ) );
+    }
+
+    /**
+     * Deletes a file, after the confirmation (security token)
+     * 
+     * @param request
+     *            the request
+     * @return the URL of the list of the files, or of a message if the file does not exist
+     * @throws AccessDeniedException
+     *             if the security token is invalid or if the file belongs to another user
+     * @throws IOException
+     *             if the file cannot be removed
+     */
     public String doDeleteFile( HttpServletRequest request ) throws AccessDeniedException, IOException
     {
-        String strId = request.getParameter( PARAMETER_FILE_ID );
-        if ( StringUtils.isNotEmpty( strId ) )
+        if ( !getSecurityTokenService( ).validate( request, JSP_DO_DELETE_FILE ) )
         {
-            TemporaryFile file = TemporaryFileHome.findByPrimaryKey( Integer.valueOf( strId ) );
-            if ( file.getUser( ).getUserId( ) != getUser( ).getUserId( ) )
-            {
-                throw new AccessDeniedException( MESSAGE_FILE_ACCESS_DENIED );
-            }
-            _temporaryFileService.removeTemporaryFile( file );
+            throw new AccessDeniedException( ERROR_INVALID_TOKEN );
         }
+
+        TemporaryFile file = findFileOfUser( request );
+
+        if ( file == null )
+        {
+            return AdminMessageService.getMessageUrl( request, MESSAGE_FILE_NOT_FOUND, AdminMessage.TYPE_STOP );
+        }
+
+        _temporaryFileService.removeTemporaryFile( file );
+
         return getViewUrl( VIEW_MY_FILES );
+    }
+
+    /**
+     * Finds the file designated by the request
+     * 
+     * @param request
+     *            the request
+     * @return the file, or null if the id is not valid or if the file does not exist
+     * @throws AccessDeniedException
+     *             if the file belongs to another user
+     */
+    private TemporaryFile findFileOfUser( HttpServletRequest request ) throws AccessDeniedException
+    {
+        String strId = request.getParameter( PARAMETER_FILE_ID );
+
+        if ( !StringUtils.isNumeric( strId ) || strId.length( ) > 9 )
+        {
+            return null;
+        }
+
+        TemporaryFile file = TemporaryFileHome.findByPrimaryKey( Integer.parseInt( strId ) );
+
+        if ( file != null && ( file.getUser( ) == null || file.getUser( ).getUserId( ) != getUser( ).getUserId( ) ) )
+        {
+            throw new AccessDeniedException( MESSAGE_FILE_ACCESS_DENIED );
+        }
+
+        return file;
     }
 }

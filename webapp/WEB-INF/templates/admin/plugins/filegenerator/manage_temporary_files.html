@@ -35,7 +35,7 @@
 							<#if file.idPhysicalFile??>
 								<@aButton href='${download_links_map[""+file.idFile]}' buttonIcon='download'  color='info' />
 							</#if>
-							<@aButton href='jsp/admin/plugins/filegenerator/DoDeleteTemporaryFile.jsp?file_id=${file.idFile}' buttonIcon='trash'  color='danger' />
+							<@aButton href='jsp/admin/plugins/filegenerator/ManageMyFiles.jsp?view=confirmDeleteFile&file_id=${file.idFile?c}' buttonIcon='trash'  color='danger' />
 						</@manageFeatureItemColumn>
 				</@manageFeatureItem>
 				</#list>
