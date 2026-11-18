@@ -1,8 +1,8 @@
 <%@ page errorPage="../../ErrorPage.jsp" %>
 
-<jsp:include page="../../AdminHeader.jsp" />
-
 ${ pageContext.setAttribute( 'strContent', temporaryFilesJspBean.processController( pageContext.request , pageContext.response ) ) }
+
+<jsp:include page="../../AdminHeader.jsp" />
 
 ${ pageContext.getAttribute( 'strContent' ) }
 
