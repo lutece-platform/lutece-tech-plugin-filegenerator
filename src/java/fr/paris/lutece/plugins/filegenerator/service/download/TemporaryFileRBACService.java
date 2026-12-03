@@ -35,6 +35,8 @@ package fr.paris.lutece.plugins.filegenerator.service.download;
 
 import java.util.Map;
 
+import org.apache.commons.lang3.math.NumberUtils;
+
 import fr.paris.lutece.api.user.User;
 import fr.paris.lutece.plugins.filegenerator.business.TemporaryFile;
 import fr.paris.lutece.plugins.filegenerator.business.TemporaryFileHome;
@@ -57,21 +59,32 @@ public class TemporaryFileRBACService implements IFileRBACService
     @Override
     public void checkAccessRights( Map<String, String> fileData, User user ) throws AccessDeniedException, UserNotSignedException
     {
-        String resourceId = fileData.get( FileService.PARAMETER_RESOURCE_ID );
-
-        if ( null != user )
-        {
-            AdminUser adminUser = (AdminUser) user;
-            TemporaryFile file = TemporaryFileHome.findByPrimaryKey( Integer.valueOf( resourceId ) );
-            if ( file.getUser( ).getUserId( ) != adminUser.getUserId( ) )
-            {
-                throw new AccessDeniedException( MESSAGE_FILE_ACCESS_DENIED );
-            }
-        }
-        else
+        if ( !( user instanceof AdminUser ) )
         {
             throw new AccessDeniedException( MESSAGE_FILE_ACCESS_DENIED );
         }
+
+        // only the temporary files of this plugin carry a resource id: any other file, an empty or a forged id is refused,
+        // never answered by a server error
+        TemporaryFile file = findTemporaryFile( fileData != null ? fileData.get( FileService.PARAMETER_RESOURCE_ID ) : null );
+        if ( file == null || file.getUser( ) == null || file.getUser( ).getUserId( ) != ( (AdminUser) user ).getUserId( ) )
+        {
+            throw new AccessDeniedException( MESSAGE_FILE_ACCESS_DENIED );
+        }
+    }
+
+    /**
+     * Find the temporary file of a resource id
+     *
+     * @param strResourceId
+     *            the resource id of the download request
+     * @return the temporary file, or null when the id is missing, is not a number or matches no temporary file
+     */
+    private static TemporaryFile findTemporaryFile( String strResourceId )
+    {
+        int nIdFile = NumberUtils.toInt( strResourceId, -1 );
+
+        return nIdFile < 0 ? null : TemporaryFileHome.findByPrimaryKey( nIdFile );
     }
 
 }
