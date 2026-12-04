@@ -18,9 +18,9 @@
 				<#list files_list as file >
 				<@manageFeatureItem liClass='file-item'>
 					<@manageFeatureItemColumn class='searchable' auto=true align='end'>
-						<#if file.size == 0>
+						<#if file.size == -1>
 							<@tag color='danger' class='p-2' title='#i18n{filegenerator.manage_temporary_files.labelState}'><@icon style='file-alert' class='fs-2' />#i18n{filegenerator.manage_temporary_files.state.error}</@tag>
-						<#elseif file.size == -1>
+						<#elseif file.size == 0>
 							<@tag color='warning' class='p-2' title='#i18n{filegenerator.manage_temporary_files.labelState}'><@icon style='file-time' class='fs-2' />#i18n{filegenerator.manage_temporary_files.state.pending}</@tag>
 						<#else>							
 							<@tag color='success' class='p-2' title='#i18n{filegenerator.manage_temporary_files.labelState}'><@icon style='file-check' class='fs-2' /> #i18n{filegenerator.manage_temporary_files.state.done}</@tag>
