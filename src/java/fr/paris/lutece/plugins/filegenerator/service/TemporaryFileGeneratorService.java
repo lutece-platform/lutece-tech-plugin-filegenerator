@@ -98,7 +98,7 @@ public class TemporaryFileGeneratorService
         new GenerateFileRunnable( generator, user, _temporaryFileService ).run( );
     }
 
-    private static final class GenerateFileRunnable implements Runnable
+    static final class GenerateFileRunnable implements Runnable
     {
 
         private IFileGenerator _generator;
@@ -111,7 +111,7 @@ public class TemporaryFileGeneratorService
          * @param _generator
          * @param _user
          */
-        public GenerateFileRunnable( IFileGenerator generator, AdminUser user, TemporaryFileService tempFileService )
+        GenerateFileRunnable( IFileGenerator generator, AdminUser user, TemporaryFileService tempFileService )
         {
             _generator = generator;
             _user = user;
@@ -121,7 +121,18 @@ public class TemporaryFileGeneratorService
         @Override
         public void run( )
         {
-            int idFile = _tempFileService.initTemporaryFile( _user, _generator.getDescription( ) );
+            // This runs in a thread of the managed executor (asynchronous method without result): an exception thrown here would be lost
+            // without any log, and the request of the file would stay "in progress" forever
+            int idFile;
+            try
+            {
+                idFile = _tempFileService.initTemporaryFile( _user, _generator.getDescription( ) );
+            }
+            catch( RuntimeException e )
+            {
+                AppLogService.error( "Error creating the request of a temporary file", e );
+                return;
+            }
             synchronized( LOCK )
             {
                 Path generatedFile = null;
@@ -129,11 +140,42 @@ public class TemporaryFileGeneratorService
                 {
                     generatedFile = _generator.generateFile( );
                 }
-                catch( IOException e )
+                catch( IOException | RuntimeException e )
                 {
                     AppLogService.error( "Error generating temporary file with id " + idFile, e );
                 }
-                updateTemporaryFile( generatedFile, idFile );
+                try
+                {
+                    updateTemporaryFile( generatedFile, idFile );
+                }
+                catch( RuntimeException e )
+                {
+                    AppLogService.error( "Error storing temporary file with id " + idFile, e );
+                    markAsFailed( idFile );
+                }
+            }
+        }
+
+        /**
+         * Marks a temporary file as failed (size -1), without throwing
+         *
+         * @param idFile
+         *            the id of the temporary file
+         */
+        private void markAsFailed( int idFile )
+        {
+            try
+            {
+                TemporaryFile file = TemporaryFileHome.findByPrimaryKey( idFile );
+                if ( file != null )
+                {
+                    file.setSize( -1 );
+                    TemporaryFileHome.update( file );
+                }
+            }
+            catch( RuntimeException e )
+            {
+                AppLogService.error( "Error marking as failed the temporary file with id " + idFile, e );
             }
         }
 
@@ -159,19 +201,26 @@ public class TemporaryFileGeneratorService
                         file.setDescription( _generator.getDescription( ) );
                         String physicaId = _tempFileService.savePhysicalFile( file, physicalFile );
                         file.setIdPhysicalFile( physicaId );
+                        if ( physicaId == null )
+                        {
+                            // the file store refused the file (error logged by the service): the request failed, it is not a generated file
+                            AppLogService.error( "Error storing temporary file with id " + idFile + ": no file stored" );
+                            file.setSize( -1 );
+                        }
                     }
                 }
                 catch( IOException e )
                 {
-                    AppLogService.error( "Error storing temporary file with id " + idFile );
+                    AppLogService.error( "Error storing temporary file with id " + idFile, e );
                     file.setTitle( "" );
                     file.setSize( -1 );
                 }
                 finally
                 {
-                    if ( generatedFile.toFile( ).isDirectory( ) )
+                    File [ ] filesToDelete = generatedFile.toFile( ).listFiles( );
+                    if ( filesToDelete != null )
                     {
-                        for ( File fileToDelete : generatedFile.toFile( ).listFiles( ) )
+                        for ( File fileToDelete : filesToDelete )
                         {
                             FileUtil.deleteFile( fileToDelete );
                         }
