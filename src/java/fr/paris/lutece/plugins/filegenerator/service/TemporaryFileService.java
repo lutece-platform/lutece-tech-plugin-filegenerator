@@ -40,7 +40,8 @@ import fr.paris.lutece.portal.business.physicalfile.PhysicalFile;
 import fr.paris.lutece.portal.business.user.AdminUser;
 import fr.paris.lutece.portal.service.file.FileServiceException;
 import fr.paris.lutece.portal.service.file.IFileStoreServiceProvider;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -49,6 +50,7 @@ import jakarta.inject.Named;
 @ApplicationScoped
 public class TemporaryFileService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     @Inject
     @Named( "filegenerator.fileStoreServiceProvider" )
@@ -76,7 +78,7 @@ public class TemporaryFileService
         try {
 			return _fileStoreServiceProvider.storeFile( file );
 		} catch (FileServiceException e) {
-			AppLogService.error(e);
+			LOGGER.error( "The physical file of a temporary file cannot be stored", e );
 			return null;
 		}
     }
@@ -88,7 +90,7 @@ public class TemporaryFileService
             try {
 				_fileStoreServiceProvider.delete( temporaryFile.getIdPhysicalFile( ) );
 			} catch (FileServiceException e) {
-				AppLogService.error(e);
+				LOGGER.error( "The physical file of the temporary file {} cannot be deleted", temporaryFile.getIdFile( ), e );
 			}
         }
         TemporaryFileHome.remove( temporaryFile.getIdFile( ) );

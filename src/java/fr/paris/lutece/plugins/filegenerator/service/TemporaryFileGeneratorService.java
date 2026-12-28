@@ -49,7 +49,8 @@ import fr.paris.lutece.portal.business.physicalfile.PhysicalFile;
 import fr.paris.lutece.portal.business.user.AdminUser;
 
 import fr.paris.lutece.portal.service.i18n.I18nService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.util.file.FileUtil;
 import jakarta.enterprise.concurrent.Asynchronous;
@@ -63,6 +64,7 @@ import jakarta.inject.Inject;
 @ApplicationScoped
 public class TemporaryFileGeneratorService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final Integer FILE_MAX_SIZE = Integer.parseInt( AppPropertiesService.getProperty( "filegenerator.temporaryfiles.max.size", "0" ) );
     private static final String KEY_FILE_TOO_BIG = "filegenerator.temporaryfile.file.too.big";
     private static final Object LOCK = new Object( );
@@ -130,7 +132,7 @@ public class TemporaryFileGeneratorService
             }
             catch( RuntimeException e )
             {
-                AppLogService.error( "Error creating the request of a temporary file", e );
+                LOGGER.error( "Error creating the request of a temporary file", e );
                 return;
             }
             synchronized( LOCK )
@@ -142,7 +144,7 @@ public class TemporaryFileGeneratorService
                 }
                 catch( IOException | RuntimeException e )
                 {
-                    AppLogService.error( "Error generating temporary file with id " + idFile, e );
+                    LOGGER.error( "Error generating temporary file with id " + idFile, e );
                 }
                 try
                 {
@@ -150,7 +152,7 @@ public class TemporaryFileGeneratorService
                 }
                 catch( RuntimeException e )
                 {
-                    AppLogService.error( "Error storing temporary file with id " + idFile, e );
+                    LOGGER.error( "Error storing temporary file with id " + idFile, e );
                     markAsFailed( idFile );
                 }
             }
@@ -175,7 +177,7 @@ public class TemporaryFileGeneratorService
             }
             catch( RuntimeException e )
             {
-                AppLogService.error( "Error marking as failed the temporary file with id " + idFile, e );
+                LOGGER.error( "Error marking as failed the temporary file with id " + idFile, e );
             }
         }
 
@@ -192,7 +194,7 @@ public class TemporaryFileGeneratorService
                     if ( FILE_MAX_SIZE > 0 && size > FILE_MAX_SIZE )
                     {
                         file.setTitle( I18nService.getLocalizedString( KEY_FILE_TOO_BIG, Locale.getDefault( ) ) );
-                        AppLogService.error( "File too big ( " + size + ") : Max size is " + FILE_MAX_SIZE );
+                        LOGGER.error( "File too big ( " + size + ") : Max size is " + FILE_MAX_SIZE );
                     }
                     else
                     {
@@ -204,14 +206,14 @@ public class TemporaryFileGeneratorService
                         if ( physicaId == null )
                         {
                             // the file store refused the file (error logged by the service): the request failed, it is not a generated file
-                            AppLogService.error( "Error storing temporary file with id " + idFile + ": no file stored" );
+                            LOGGER.error( "Error storing temporary file with id " + idFile + ": no file stored" );
                             file.setSize( -1 );
                         }
                     }
                 }
                 catch( IOException e )
                 {
-                    AppLogService.error( "Error storing temporary file with id " + idFile, e );
+                    LOGGER.error( "Error storing temporary file with id " + idFile, e );
                     file.setTitle( "" );
                     file.setSize( -1 );
                 }
