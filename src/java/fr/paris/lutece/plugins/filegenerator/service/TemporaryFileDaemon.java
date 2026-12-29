@@ -33,6 +33,9 @@
  */
 package fr.paris.lutece.plugins.filegenerator.service;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import java.util.List;
 
 import fr.paris.lutece.plugins.filegenerator.business.TemporaryFile;
@@ -43,6 +46,8 @@ import jakarta.enterprise.inject.spi.CDI;
 
 public class TemporaryFileDaemon extends Daemon
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
+
 	private TemporaryFileService _temporaryFileService = CDI.current( ).select( TemporaryFileService.class ).get( );
 
     @Override
@@ -52,7 +57,17 @@ public class TemporaryFileDaemon extends Daemon
         List<TemporaryFile> list = TemporaryFileHome.selectFilesOlderThan( daysBeforeDelete );
         for ( TemporaryFile temporaryFile : list )
         {
-            _temporaryFileService.removeTemporaryFile( temporaryFile );
+            try
+            {
+                _temporaryFileService.removeTemporaryFile( temporaryFile );
+                countHandled( "temporary file(s) removed", 1 );
+            }
+            catch( RuntimeException e )
+            {
+                // the other files are removed
+                LOGGER.error( "The temporary file {} cannot be removed", temporaryFile.getIdFile( ), e );
+                countFailed( );
+            }
         }
     }
 
