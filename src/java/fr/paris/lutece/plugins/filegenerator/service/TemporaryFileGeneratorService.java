@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.filegenerator.service;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -144,7 +145,8 @@ public class TemporaryFileGeneratorService
                 }
                 catch( IOException | RuntimeException e )
                 {
-                    LOGGER.error( "Error generating temporary file with id " + idFile, e );
+                    // the messages of a generator may quote the data of the file
+                    LOGGER.error( "Error generating temporary file with id {}", idFile, RepeatedErrorLog.withoutMessages( e ) );
                 }
                 try
                 {
